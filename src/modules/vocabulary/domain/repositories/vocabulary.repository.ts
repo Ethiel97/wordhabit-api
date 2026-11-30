@@ -86,6 +86,12 @@ export interface QuizBackfillWord {
   difficulty: WordDifficulty;
   definitions: { explanationLanguage: LanguageCode; text: string }[];
   examples: { sentence: string }[];
+  /**
+   * Whether antonyms are already stored. A word enriched for a second
+   * language must not have them written twice: they belong to the term,
+   * not to the reader.
+   */
+  hasAntonyms?: boolean;
 }
 
 export interface VocabularyRepository {
@@ -136,15 +142,19 @@ export interface VocabularyRepository {
   }): Promise<string[]>;
 
   /**
-   * Words that still have no quiz scenarios, oldest first. No status
-   * filter on purpose: the corpus is all DRAFT today, and the learning
-   * queries already serve it that way.
+   * Words with no scenario in [scenarioLanguage] yet, among those of
+   * [targetLanguage] that have a definition in it.
    *
-   * Keyed on scenarios rather than antonyms: an empty antonym list is a
-   * legitimate outcome — many words have no true opposite — so it
-   * cannot mark a word as unprocessed.
+   * Per language rather than "no scenario at all": a word first written
+   * for a French reader otherwise never gains English situations, and
+   * the quiz serves the anglophone French prose. The definition is
+   * required because a scenario is written against the word's sense, in
+   * the reader's language. Antonyms are not a criterion: having none is
+   * a legitimate outcome — many words have no true opposite.
    */
   findWordsMissingQuizScenarios(params: {
+    targetLanguage: LanguageCode;
+    scenarioLanguage: LanguageCode;
     limit: number;
   }): Promise<QuizBackfillWord[]>;
 

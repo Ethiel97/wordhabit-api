@@ -1,6 +1,7 @@
 import { Processor } from '@nestjs/bullmq';
 import { Job, UnrecoverableError } from 'bullmq';
 import { Logger } from '@nestjs/common';
+import { LanguageCode } from '../../../modules/vocabulary/domain/entities/language-code';
 import { CommandBus } from '@nestjs/cqrs';
 import { GenerateVocabularyBatchRequestDto } from '../../../modules/vocabulary-ingestion/application/dto/generate-vocabulary-batch.request.dto';
 import {
@@ -116,12 +117,22 @@ export class GenerateVocabularyBatchProcessor extends SentryReportingWorkerHost 
   }
 
   private async processBackfill(job: Job) {
-    const { count } = job.data as BackfillQuizMaterialRequestDto;
+    // Defaults for jobs queued before the backfill went per language:
+    // the largest readership, so a leftover job still does useful work.
+    const {
+      count,
+      targetLanguage = LanguageCode.FR,
+      scenarioLanguage = LanguageCode.FR,
+    } = job.data as Partial<BackfillQuizMaterialRequestDto>;
 
     let result: BackfillQuizMaterialResult;
     try {
       result = await this.commandBus.execute(
-        new BackfillQuizMaterialCommand(count),
+        new BackfillQuizMaterialCommand(
+          targetLanguage,
+          scenarioLanguage,
+          count ?? 50,
+        ),
       );
     } catch (error) {
       if (error instanceof VocabularyGenerationQuotaExceededError) {
@@ -131,8 +142,9 @@ export class GenerateVocabularyBatchProcessor extends SentryReportingWorkerHost 
     }
 
     this.logger.log(
-      `Backfill: ${result.enrichedCount} enriched, ${result.skippedCount} skipped, ` +
-        `${result.failedCount} failed — ${result.remaining - result.enrichedCount} words still without scenarios`,
+      `Scenario backfill ${targetLanguage}/${scenarioLanguage}: ` +
+        `${result.enrichedCount} enriched, ${result.skippedCount} skipped, ` +
+        `${result.failedCount} failed — ${result.remaining - result.enrichedCount} words still without them`,
     );
 
     return result;

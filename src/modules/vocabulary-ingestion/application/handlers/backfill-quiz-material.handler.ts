@@ -17,6 +17,7 @@ import {
   type VocabularyRepository,
 } from '../../../vocabulary/domain/repositories/vocabulary.repository';
 import { VocabularyGenerationQuotaExceededError } from '../../domain/errors/vocabulary-generation-quota-exceeded.error';
+import type { LanguageCode } from '../../../vocabulary/domain/entities/language-code';
 
 /**
  * Fewer distractors than this and the question answers itself.
@@ -46,7 +47,11 @@ export class BackfillQuizMaterialHandler implements ICommandHandler<
     command: BackfillQuizMaterialCommand,
   ): Promise<BackfillQuizMaterialResult> {
     const words = await this.vocabularyRepository.findWordsMissingQuizScenarios(
-      { limit: command.count },
+      {
+        targetLanguage: command.targetLanguage,
+        scenarioLanguage: command.scenarioLanguage,
+        limit: command.count,
+      },
     );
 
     const items: BackfillQuizMaterialItemResult[] = [];
@@ -58,7 +63,7 @@ export class BackfillQuizMaterialHandler implements ICommandHandler<
       offset += MAX_QUIZ_MATERIAL_BATCH_SIZE
     ) {
       const chunk = words.slice(offset, offset + MAX_QUIZ_MATERIAL_BATCH_SIZE);
-      items.push(...(await this.enrichChunk(chunk)));
+      items.push(...(await this.enrichChunk(chunk, command.scenarioLanguage)));
     }
 
     const result: BackfillQuizMaterialResult = {
@@ -71,9 +76,9 @@ export class BackfillQuizMaterialHandler implements ICommandHandler<
     };
 
     this.logger.log(
-      `Backfill: ${result.enrichedCount} enriched, ` +
-        `${result.skippedCount} skipped, ${result.failedCount} failed ` +
-        `(of ${words.length} still missing scenarios)`,
+      `Scenario backfill ${command.targetLanguage}/${command.scenarioLanguage}: ` +
+        `${result.enrichedCount} enriched, ${result.skippedCount} skipped, ` +
+        `${result.failedCount} failed (of ${words.length} still missing them)`,
     );
 
     return result;
@@ -81,11 +86,15 @@ export class BackfillQuizMaterialHandler implements ICommandHandler<
 
   private async enrichChunk(
     chunk: QuizBackfillWord[],
+    scenarioLanguage: LanguageCode,
   ): Promise<BackfillQuizMaterialItemResult[]> {
     let generated: GeneratedQuizMaterialItem[];
     try {
       ({ items: generated } =
-        await this.generationProvider.generateQuizMaterial({ words: chunk }));
+        await this.generationProvider.generateQuizMaterial({
+          words: chunk,
+          scenarioLanguage,
+        }));
     } catch (error) {
       // A spent quota must surface to the queue, which knows a retry is
       // pointless; anything else fails just this chunk and the run
@@ -110,8 +119,13 @@ export class BackfillQuizMaterialHandler implements ICommandHandler<
     for (const word of chunk) {
       const material = byTerm.get(this.normalize(word.term));
 
+      // The language is checked, not trusted: a scenario in the wrong
+      // one would leave the word looking done for this reader while the
+      // quiz still served them another language.
       const scenarios = (material?.quizScenarios ?? []).filter(
-        (scenario) => scenario.distractors.length >= MIN_DISTRACTORS,
+        (scenario) =>
+          scenario.distractors.length >= MIN_DISTRACTORS &&
+          scenario.language === scenarioLanguage,
       );
 
       if (scenarios.length === 0) {
@@ -131,7 +145,9 @@ export class BackfillQuizMaterialHandler implements ICommandHandler<
       try {
         await this.vocabularyRepository.attachQuizMaterial({
           wordId: word.wordId,
-          antonyms: material?.antonyms ?? [],
+          // Antonyms belong to the term, not the reader: a word
+          // enriched for a second language already has its own.
+          antonyms: word.hasAntonyms ? [] : (material?.antonyms ?? []),
           quizScenarios: scenarios,
         });
         results.push({ term: word.term, status: 'ENRICHED' });

@@ -252,13 +252,22 @@ export class PrismaVocabularyRepository implements VocabularyRepository {
   }
 
   async findWordsMissingQuizScenarios(params: {
+    targetLanguage: LanguageCode;
+    scenarioLanguage: LanguageCode;
     limit: number;
   }): Promise<QuizBackfillWord[]> {
     const words = await this.prisma.vocabularyWord.findMany({
-      where: { quizScenarios: { none: {} } },
+      where: {
+        targetLanguage: params.targetLanguage,
+        quizScenarios: { none: { language: params.scenarioLanguage } },
+        definitions: {
+          some: { explanationLanguage: params.scenarioLanguage },
+        },
+      },
       orderBy: { createdAt: 'asc' },
       take: params.limit,
       include: {
+        _count: { select: { antonyms: true } },
         definitions: {
           select: { explanationLanguage: true, text: true },
         },
@@ -277,6 +286,7 @@ export class PrismaVocabularyRepository implements VocabularyRepository {
         text: def.text,
       })),
       examples: word.examples.map((ex) => ({ sentence: ex.sentence })),
+      hasAntonyms: word._count.antonyms > 0,
     }));
   }
 

@@ -130,6 +130,13 @@ export interface GeneratedQuizMaterialItem {
 
 export interface GenerateQuizMaterialInput {
   words: QuizMaterialWordContext[];
+  /**
+   * The language every `situation` and `question` is written in — the
+   * reader's. Stated rather than left to the model, which otherwise
+   * picks among the word's definitions, now that most words carry one
+   * in every language.
+   */
+  scenarioLanguage: LanguageCode;
 }
 
 export interface GeneratedQuizMaterialBatch {

@@ -23,8 +23,12 @@ const word = (term: string): QuizBackfillWord => ({
   examples: [{ sentence: `An example with ${term}.` }],
 });
 
-const scenario = (distractorCount = 3) => ({
-  language: LanguageCode.EN,
+/** The run under test: English words, scenarios for English readers. */
+const command = (count: number) =>
+  new BackfillQuizMaterialCommand(LanguageCode.EN, LanguageCode.EN, count);
+
+const scenario = (distractorCount = 3, language = LanguageCode.EN) => ({
+  language,
   situation: 'A colleague misreads a message.',
   question: 'What would you naturally say?',
   correct: 'The right usage.',
@@ -36,8 +40,16 @@ class FakeRepository implements Partial<VocabularyRepository> {
 
   attached: Array<{ wordId: string; scenarios: number; antonyms: number }> = [];
 
-  findWordsMissingQuizScenarios = ({ limit }: { limit: number }) =>
-    Promise.resolve(this.words.slice(0, limit));
+  asked: unknown[] = [];
+
+  findWordsMissingQuizScenarios = (params: {
+    targetLanguage: LanguageCode;
+    scenarioLanguage: LanguageCode;
+    limit: number;
+  }) => {
+    this.asked.push(params);
+    return Promise.resolve(this.words.slice(0, params.limit));
+  };
 
   attachQuizMaterial = (params: {
     wordId: string;
@@ -81,7 +93,7 @@ describe('BackfillQuizMaterialHandler', () => {
       }),
     );
 
-    const result = await handler.execute(new BackfillQuizMaterialCommand(10));
+    const result = await handler.execute(command(10));
 
     expect(result.enrichedCount).toBe(2);
     expect(repository.attached).toEqual([
@@ -104,7 +116,7 @@ describe('BackfillQuizMaterialHandler', () => {
       }),
     );
 
-    const result = await handler.execute(new BackfillQuizMaterialCommand(10));
+    const result = await handler.execute(command(10));
 
     expect(result.skippedCount).toBe(2);
     expect(repository.attached).toHaveLength(0);
@@ -124,7 +136,7 @@ describe('BackfillQuizMaterialHandler', () => {
       }),
     );
 
-    await handler.execute(new BackfillQuizMaterialCommand(10));
+    await handler.execute(command(10));
 
     expect(repository.attached).toEqual([
       { wordId: 'id-limpid', scenarios: 1, antonyms: 0 },
@@ -145,7 +157,7 @@ describe('BackfillQuizMaterialHandler', () => {
       });
     });
 
-    const result = await handler.execute(new BackfillQuizMaterialCommand(20));
+    const result = await handler.execute(command(20));
 
     expect(result.failedCount).toBe(10);
     expect(result.enrichedCount).toBe(1);
@@ -161,8 +173,89 @@ describe('BackfillQuizMaterialHandler', () => {
       ),
     );
 
-    await expect(
-      handler.execute(new BackfillQuizMaterialCommand(10)),
-    ).rejects.toBeInstanceOf(VocabularyGenerationQuotaExceededError);
+    await expect(handler.execute(command(10))).rejects.toBeInstanceOf(
+      VocabularyGenerationQuotaExceededError,
+    );
+  });
+
+  it('asks for one reader language, and tells the model which', async () => {
+    const repository = new FakeRepository([word('candid')]);
+    const generate = jest.fn(() =>
+      Promise.resolve({
+        items: [{ term: 'candid', antonyms: [], quizScenarios: [scenario()] }],
+      }),
+    );
+    const handler = new BackfillQuizMaterialHandler(
+      {
+        generateQuizMaterial: generate,
+      } as unknown as VocabularyGenerationProvider,
+      repository as unknown as VocabularyRepository,
+    );
+
+    await handler.execute(command(10));
+
+    expect(repository.asked).toEqual([
+      {
+        targetLanguage: LanguageCode.EN,
+        scenarioLanguage: LanguageCode.EN,
+        limit: 10,
+      },
+    ]);
+    expect(generate).toHaveBeenCalledWith(
+      expect.objectContaining({ scenarioLanguage: LanguageCode.EN }),
+    );
+  });
+
+  it('keeps only scenarios in the reader language, whatever the model wrote', async () => {
+    // A French scenario stored on an English reader's run would make the
+    // word look done for them while the quiz still served French.
+    const repository = new FakeRepository([word('candid'), word('limpid')]);
+    const handler = handlerFor(repository, () =>
+      Promise.resolve({
+        items: [
+          {
+            term: 'candid',
+            antonyms: [],
+            quizScenarios: [scenario(3, LanguageCode.FR), scenario()],
+          },
+          {
+            term: 'limpid',
+            antonyms: [],
+            quizScenarios: [scenario(3, LanguageCode.FR)],
+          },
+        ],
+      }),
+    );
+
+    const result = await handler.execute(command(10));
+
+    expect(repository.attached).toEqual([
+      { wordId: 'id-candid', scenarios: 1, antonyms: 0 },
+    ]);
+    // limpid stays in the finder's sight for the next run.
+    expect(result.skippedCount).toBe(1);
+  });
+
+  it('does not write antonyms twice for a word enriched before', async () => {
+    const repository = new FakeRepository([
+      { ...word('candid'), hasAntonyms: true },
+    ]);
+    const handler = handlerFor(repository, () =>
+      Promise.resolve({
+        items: [
+          {
+            term: 'candid',
+            antonyms: [{ value: 'evasive' }],
+            quizScenarios: [scenario()],
+          },
+        ],
+      }),
+    );
+
+    await handler.execute(command(10));
+
+    expect(repository.attached).toEqual([
+      { wordId: 'id-candid', scenarios: 1, antonyms: 0 },
+    ]);
   });
 });

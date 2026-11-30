@@ -31,6 +31,23 @@ const WEEKLY_BATCH_SIZE = 30;
 const BACKFILL_SIZE = 80;
 
 /**
+ * Scenario words swept per pair and pass. Above [BACKFILL_SIZE] for a
+ * one-week push (from 2026-12-01) to finish the per-language scenarios:
+ * the largest pair, English words for German readers, is 1,607 words.
+ * Ten words per call, one call at a time, so a pass stays well inside
+ * the six hours between passes. Back to BACKFILL_SIZE once the finders
+ * come back empty.
+ */
+const SCENARIO_BACKFILL_SIZE = 120;
+
+/**
+ * German words per night during the same push, until 2026-12-07: the
+ * German corpus needs ~90 words per level before its flag opens, and
+ * at 15 a night that is mid-December. Back to DAILY_BATCH_SIZE after.
+ */
+const GERMAN_DAILY_BATCH_SIZE = 30;
+
+/**
  * Ordered by the readership each pair serves, so a balance that runs
  * out mid-run leaves the common pairs done first.
  */
@@ -55,6 +72,37 @@ export const DEFINITION_BACKFILL_PAIRS: ReadonlyArray<{
   { targetLanguage: LanguageCode.EN, explanationLanguage: LanguageCode.DE },
   { targetLanguage: LanguageCode.FR, explanationLanguage: LanguageCode.DE },
   { targetLanguage: LanguageCode.ES, explanationLanguage: LanguageCode.DE },
+];
+
+/**
+ * Real-World scenarios, one pass per (word language, reader language),
+ * ordered by the profiles each pair serves (Nov 2026: FR→FR 1418,
+ * EN→EN 283, FR reader→EN 210, EN reader→FR 64, FR reader→ES 49,
+ * EN reader→ES 31), so a balance that runs out mid-run leaves the
+ * common pairs done first.
+ *
+ * German readers come last: none yet, but their scenarios must exist
+ * before the German flag opens, and last means a budget that runs out
+ * mid-run leaves the current readership's pairs done. Spanish readers
+ * are left out on purpose — 22 profiles against ~2,500 words to write;
+ * add their pairs here when that changes.
+ */
+export const SCENARIO_BACKFILL_PAIRS: ReadonlyArray<{
+  targetLanguage: LanguageCode;
+  scenarioLanguage: LanguageCode;
+}> = [
+  { targetLanguage: LanguageCode.FR, scenarioLanguage: LanguageCode.FR },
+  { targetLanguage: LanguageCode.EN, scenarioLanguage: LanguageCode.EN },
+  { targetLanguage: LanguageCode.EN, scenarioLanguage: LanguageCode.FR },
+  { targetLanguage: LanguageCode.FR, scenarioLanguage: LanguageCode.EN },
+  { targetLanguage: LanguageCode.ES, scenarioLanguage: LanguageCode.FR },
+  { targetLanguage: LanguageCode.ES, scenarioLanguage: LanguageCode.EN },
+  { targetLanguage: LanguageCode.DE, scenarioLanguage: LanguageCode.FR },
+  { targetLanguage: LanguageCode.DE, scenarioLanguage: LanguageCode.EN },
+  { targetLanguage: LanguageCode.EN, scenarioLanguage: LanguageCode.DE },
+  { targetLanguage: LanguageCode.FR, scenarioLanguage: LanguageCode.DE },
+  { targetLanguage: LanguageCode.ES, scenarioLanguage: LanguageCode.DE },
+  { targetLanguage: LanguageCode.DE, scenarioLanguage: LanguageCode.DE },
 ];
 
 export class VocabularyDailyScheduler {
@@ -87,7 +135,7 @@ export class VocabularyDailyScheduler {
     await this.enqueueGenerationJob('daily', {
       targetLanguage: LanguageCode.DE,
       explanationLanguage: LanguageCode.FR,
-      count: DAILY_BATCH_SIZE,
+      count: GERMAN_DAILY_BATCH_SIZE,
     });
   }
 
@@ -138,15 +186,14 @@ export class VocabularyDailyScheduler {
   }
 
   /**
-   * Sweeps up the words still missing quiz scenarios: the pre-scenario
-   * corpus, and any pass where the generator's response came back
-   * without a usable scenario. At convergence the finder returns
-   * nothing and the run costs no model time at all — which is what
-   * makes four passes a day cheap once the backlog is drained.
+   * Gives words Real-World scenarios in each reader's language, one pass
+   * per pair in [SCENARIO_BACKFILL_PAIRS]. At convergence every finder
+   * returns nothing and the run costs no model time at all — which is
+   * what makes four passes a day cheap once the backlog is drained.
    *
    * The 03:30 pass is an hour and a half after generation, so the words
    * written at 02:00 are done being written before they are inspected;
-   * the other three exist only to drain the legacy gap faster.
+   * the other three exist only to drain the gap faster.
    */
   @Cron('0 30 3,9,15,21 * * *', {
     name: 'dailyQuizMaterialBackfill',
@@ -158,25 +205,31 @@ export class VocabularyDailyScheduler {
     // Hour-granular, not day: BullMQ rejects a duplicate id, so a
     // date-only id would let the 03:30 pass through and silently drop
     // the three that follow it.
-    const jobId = `backfill-${new Date().toISOString().slice(0, 13).replace(/[-T:]/g, '-')}`;
-    try {
-      await this.queue.add(
-        BACKFILL_QUIZ_MATERIAL_JOB,
-        { count: BACKFILL_SIZE },
-        {
-          jobId,
-          attempts: 3,
-          backoff: {
-            type: 'exponential',
-            delay: 2000,
+    const hour = new Date().toISOString().slice(0, 13).replace(/[-T:]/g, '-');
+
+    for (const {
+      targetLanguage,
+      scenarioLanguage,
+    } of SCENARIO_BACKFILL_PAIRS) {
+      const jobId = `scenarios-${targetLanguage}-${scenarioLanguage}-${hour}`;
+      try {
+        await this.queue.add(
+          BACKFILL_QUIZ_MATERIAL_JOB,
+          { targetLanguage, scenarioLanguage, count: SCENARIO_BACKFILL_SIZE },
+          {
+            jobId,
+            attempts: 3,
+            backoff: { type: 'exponential', delay: 2000 },
+            removeOnComplete: 100,
+            removeOnFail: 100,
           },
-          removeOnComplete: 100,
-          removeOnFail: 100,
-        },
-      );
-      this.logger.log(`Enqueued job ${jobId}`);
-    } catch (error) {
-      this.logger.error(`Failed to enqueue quiz material backfill: ${error}`);
+        );
+        this.logger.log(`Enqueued job ${jobId}`);
+      } catch (error) {
+        this.logger.error(
+          `Failed to enqueue ${targetLanguage}/${scenarioLanguage} scenario backfill: ${error}`,
+        );
+      }
     }
   }
 

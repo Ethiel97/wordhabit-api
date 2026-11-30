@@ -26,6 +26,9 @@ import { VocabularyGenerationQuotaExceededError } from '../../../domain/errors/v
 
 const LANGUAGE_CODES = ['EN', 'FR', 'ES', 'DE'] as const;
 
+/** Ceiling for one Flex call; see [createResponse]. */
+const FLEX_TIMEOUT_MS = 15 * 60 * 1000;
+
 /**
  * Whether a provider error means the account is out of credit — the one
  * failure retrying cannot fix, which the queue must see as unrecoverable.
@@ -199,56 +202,74 @@ export class OpenAiVocabularyGenerationProvider implements VocabularyGenerationP
     const words = input.words.slice(0, MAX_QUIZ_MATERIAL_BATCH_SIZE);
     if (words.length === 0) return { items: [] };
 
-    const response = await this.createResponse({
-      model: process.env.OPENAI_VOCABULARY_MODEL ?? 'gpt-5.2',
-      // Scenarios are short but the reasoning budget is not: half the
-      // batch ceiling, since each entry carries its context in.
-      max_output_tokens: 16000,
-      input: [
-        {
-          role: 'system',
-          content: this.buildSystemPrompt(),
-        },
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'input_text',
-              text: [
-                'These words are already in our corpus. Write quiz material for each — nothing else about them changes.',
-                '',
-                ...QUIZ_MATERIAL_RULES,
-                '',
-                '# Consistency',
-                'Write scenarios against the senses defined below, not against other meanings the term may carry.',
-                'Echo each `term` exactly as given.',
-                '',
-                '# Words',
-                JSON.stringify(
-                  words.map((word) => ({
-                    term: word.term,
-                    partOfSpeech: word.partOfSpeech,
-                    definitions: word.definitions,
-                    examples: word.examples.map((ex) => ex.sentence),
-                  })),
-                ),
-              ].join('\n'),
-            },
-          ],
-        },
-      ],
-      text: {
-        format: {
-          type: 'json_schema',
-          name: 'generated_quiz_material',
-          strict: true,
-          schema: this.buildQuizMaterialSchema(),
+    const { scenarioLanguage } = input;
+
+    const response = await this.createResponse(
+      {
+        model: process.env.OPENAI_VOCABULARY_MODEL ?? 'gpt-5.2',
+        // Scenarios are short but the reasoning budget is not: half the
+        // batch ceiling, since each entry carries its context in.
+        max_output_tokens: 16000,
+        input: [
+          {
+            role: 'system',
+            content: this.buildSystemPrompt(),
+          },
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'input_text',
+                text: [
+                  'These words are already in our corpus. Write quiz material for each — nothing else about them changes.',
+                  '',
+                  ...QUIZ_MATERIAL_RULES,
+                  '',
+                  '# Language',
+                  // Stated outright: every word now carries definitions in
+                  // several languages, and "the language of the
+                  // definitions" no longer names one.
+                  `Write every \`situation\` and \`question\` in ${scenarioLanguage}, and set \`language\` to ${scenarioLanguage}.`,
+                  '`correct` and the distractors stay in the language of the term, as the rules above say.',
+                  '',
+                  '# Consistency',
+                  'Write scenarios against the senses defined below, not against other meanings the term may carry.',
+                  'Echo each `term` exactly as given.',
+                  '',
+                  '# Words',
+                  JSON.stringify(
+                    words.map((word) => ({
+                      term: word.term,
+                      partOfSpeech: word.partOfSpeech,
+                      // The reader's sense and the term's own, not all
+                      // four: the rest only costs tokens.
+                      definitions: word.definitions.filter(
+                        (def) =>
+                          def.explanationLanguage === scenarioLanguage ||
+                          def.explanationLanguage === word.targetLanguage,
+                      ),
+                      examples: word.examples.map((ex) => ex.sentence),
+                    })),
+                  ),
+                ].join('\n'),
+              },
+            ],
+          },
+        ],
+        text: {
+          format: {
+            type: 'json_schema',
+            name: 'generated_quiz_material',
+            strict: true,
+            schema: this.buildQuizMaterialSchema(),
+          },
         },
       },
-    });
+      { flex: true },
+    );
 
     this.logger.log(
-      `usage ${JSON.stringify(response.usage)} for quiz material on ${words.length} words`,
+      `usage ${JSON.stringify(response.usage)} for ${scenarioLanguage} quiz material on ${words.length} words`,
     );
 
     const jsonText = response.output_text;
@@ -269,53 +290,56 @@ export class OpenAiVocabularyGenerationProvider implements VocabularyGenerationP
 
     const { explanationLanguage } = input;
 
-    const response = await this.createResponse({
-      model: process.env.OPENAI_VOCABULARY_MODEL ?? 'gpt-5.2',
-      max_output_tokens: 12000,
-      input: [
-        { role: 'system', content: this.buildSystemPrompt() },
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'input_text',
-              text: [
-                `These words are already in our corpus. Write one definition each in ${explanationLanguage} — nothing else about them changes.`,
-                '',
-                ...DEFINITION_RULES,
-                '',
-                '# Consistency',
-                'Define the sense the existing definitions and examples establish, not another meaning the term may carry.',
-                // Not a translation: a Spanish reader needs the false
-                // friend and the register that trip *them* up, which a
-                // French gloss cannot know it is missing.
-                `Write for a native ${explanationLanguage} speaker learning this word, in their idiom. Do not translate the existing definition.`,
-                `\`explanationLanguage\` is ${explanationLanguage} for every definition you return.`,
-                'Echo each `term` exactly as given.',
-                '',
-                '# Words',
-                JSON.stringify(
-                  words.map((word) => ({
-                    term: word.term,
-                    partOfSpeech: word.partOfSpeech,
-                    definitions: word.definitions,
-                    examples: word.examples.map((ex) => ex.sentence),
-                  })),
-                ),
-              ].join('\n'),
-            },
-          ],
-        },
-      ],
-      text: {
-        format: {
-          type: 'json_schema',
-          name: 'generated_definitions',
-          strict: true,
-          schema: this.buildDefinitionsSchema(),
+    const response = await this.createResponse(
+      {
+        model: process.env.OPENAI_VOCABULARY_MODEL ?? 'gpt-5.2',
+        max_output_tokens: 12000,
+        input: [
+          { role: 'system', content: this.buildSystemPrompt() },
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'input_text',
+                text: [
+                  `These words are already in our corpus. Write one definition each in ${explanationLanguage} — nothing else about them changes.`,
+                  '',
+                  ...DEFINITION_RULES,
+                  '',
+                  '# Consistency',
+                  'Define the sense the existing definitions and examples establish, not another meaning the term may carry.',
+                  // Not a translation: a Spanish reader needs the false
+                  // friend and the register that trip *them* up, which a
+                  // French gloss cannot know it is missing.
+                  `Write for a native ${explanationLanguage} speaker learning this word, in their idiom. Do not translate the existing definition.`,
+                  `\`explanationLanguage\` is ${explanationLanguage} for every definition you return.`,
+                  'Echo each `term` exactly as given.',
+                  '',
+                  '# Words',
+                  JSON.stringify(
+                    words.map((word) => ({
+                      term: word.term,
+                      partOfSpeech: word.partOfSpeech,
+                      definitions: word.definitions,
+                      examples: word.examples.map((ex) => ex.sentence),
+                    })),
+                  ),
+                ].join('\n'),
+              },
+            ],
+          },
+        ],
+        text: {
+          format: {
+            type: 'json_schema',
+            name: 'generated_definitions',
+            strict: true,
+            schema: this.buildDefinitionsSchema(),
+          },
         },
       },
-    });
+      { flex: true },
+    );
 
     this.logger.log(
       `usage ${JSON.stringify(response.usage)} for ${explanationLanguage} definitions on ${words.length} words`,
@@ -429,11 +453,23 @@ export class OpenAiVocabularyGenerationProvider implements VocabularyGenerationP
    * queue that decides whether to retry has no business importing it,
    * and would otherwise match on a vendor's error code.
    */
+  /**
+   * [flex] runs the call on OpenAI's Flex tier: half the price, slower,
+   * and now and then refused for capacity. Right for the backfills,
+   * which nobody waits on and which retry a failed chunk on the next
+   * pass anyway; wrong for the nightly batch, which must land on time.
+   */
   private async createResponse(
     body: OpenAI.Responses.ResponseCreateParamsNonStreaming,
+    { flex = false }: { flex?: boolean } = {},
   ): Promise<OpenAI.Responses.Response> {
     try {
-      return await this.client.responses.create(body);
+      return await this.client.responses.create(
+        flex ? { ...body, service_tier: 'flex' } : body,
+        // Flex queues behind standard traffic; OpenAI advises a longer
+        // ceiling than the SDK's ten-minute default.
+        flex ? { timeout: FLEX_TIMEOUT_MS } : undefined,
+      );
     } catch (error) {
       if (error instanceof OpenAI.APIError && isSpentQuota(error)) {
         throw new VocabularyGenerationQuotaExceededError(error);
