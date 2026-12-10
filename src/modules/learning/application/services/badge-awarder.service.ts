@@ -92,7 +92,7 @@ export class BadgeAwarderService {
     try {
       return await this.award(userId, snapshot);
     } catch (error: unknown) {
-      // An Error, because the Sentry logger reports a stack only for
+      // An Error, because the error logger reports a stack only for
       // one: a message plus an object arrives with neither.
       this.logger.error(
         new Error(`Badge evaluation failed for ${userId}`, { cause: error }),

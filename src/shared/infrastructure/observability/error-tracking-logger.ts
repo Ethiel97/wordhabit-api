@@ -1,7 +1,7 @@
 import { ConsoleLogger } from '@nestjs/common';
-import * as Sentry from '@sentry/nestjs';
+import { captureException } from './error-tracking';
 
-export class SentryLogger extends ConsoleLogger {
+export class ErrorTrackingLogger extends ConsoleLogger {
   error(message: unknown, ...optionalParams: unknown[]): void {
     super.error(message, ...optionalParams);
 
@@ -14,15 +14,16 @@ export class SentryLogger extends ConsoleLogger {
     }
 
     if (message instanceof Error) {
-      Sentry.captureException(message);
+      captureException(message);
       return;
     }
 
     // Nest convention: logger.error(message, stack?, context?)
     const [stack] = optionalParams;
-    Sentry.captureMessage(String(message), {
-      level: 'error',
-      extra: typeof stack === 'string' ? { stack } : undefined,
-    });
+    const error = new Error(String(message));
+    if (typeof stack === 'string') {
+      error.stack = stack;
+    }
+    captureException(error);
   }
 }
