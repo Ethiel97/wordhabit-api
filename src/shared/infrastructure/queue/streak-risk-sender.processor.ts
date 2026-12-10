@@ -1,7 +1,7 @@
 import { Processor } from '@nestjs/bullmq';
 import { Inject, Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
-import { SentryReportingWorkerHost } from './sentry-reporting-processor';
+import { ErrorReportingWorkerHost } from './error-reporting-processor';
 import {
   SEND_STREAK_RISK_NOTIFICATION_JOB,
   STREAK_RISK_QUEUE,
@@ -27,7 +27,7 @@ import { NotificationChannel } from '../../../modules/notifications/domain/entit
 const ANDROID_CHANNEL_ID = 'streak_risk';
 
 @Processor(STREAK_RISK_QUEUE)
-export class StreakRiskSenderProcessor extends SentryReportingWorkerHost {
+export class StreakRiskSenderProcessor extends ErrorReportingWorkerHost {
   private readonly logger = new Logger(StreakRiskSenderProcessor.name);
 
   constructor(

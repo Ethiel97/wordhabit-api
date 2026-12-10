@@ -10,7 +10,7 @@ import {
   type AuthUserRepository,
 } from '../../domain/repositories/auth-user.repository';
 import { purgeCutoff } from '../../domain/account-deletion.policy';
-import { SentryReportingWorkerHost } from '../../../../shared/infrastructure/queue/sentry-reporting-processor';
+import { ErrorReportingWorkerHost } from '../../../../shared/infrastructure/queue/error-reporting-processor';
 
 /**
  * Erases accounts whose grace period has run out. A sweep rather than a
@@ -18,7 +18,7 @@ import { SentryReportingWorkerHost } from '../../../../shared/infrastructure/que
  * in limbo forever, while a sweep re-reads the truth every hour.
  */
 @Processor(ACCOUNT_PURGE_QUEUE)
-export class AccountPurgeProcessor extends SentryReportingWorkerHost {
+export class AccountPurgeProcessor extends ErrorReportingWorkerHost {
   private readonly logger = new Logger(AccountPurgeProcessor.name);
 
   constructor(

@@ -1,13 +1,13 @@
 import { NestFactory } from '@nestjs/core';
 import { WorkerAppModule } from './worker-app.module';
-import { initializeSentry } from './shared/infrastructure/observability/sentry';
-import { SentryLogger } from './shared/infrastructure/observability/sentry-logger';
+import { initializeErrorTracking } from './shared/infrastructure/observability/error-tracking';
+import { ErrorTrackingLogger } from './shared/infrastructure/observability/error-tracking-logger';
 
 async function bootstrap() {
-  initializeSentry('wordhabit-worker');
+  initializeErrorTracking('wordhabit-worker');
 
   const app = await NestFactory.createApplicationContext(WorkerAppModule, {
-    logger: new SentryLogger(),
+    logger: new ErrorTrackingLogger(),
   });
 
   // Fly stops machines with a signal; without this, the pool's

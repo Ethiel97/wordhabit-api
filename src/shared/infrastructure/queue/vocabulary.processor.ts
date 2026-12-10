@@ -14,7 +14,7 @@ import {
   GENERATE_VOCABULARY_BATCH_JOB,
   VOCABULARY_QUEUE,
 } from '../../../modules/vocabulary-ingestion/infrastructure/queue/vocabulary-queue.constants';
-import { SentryReportingWorkerHost } from './sentry-reporting-processor';
+import { ErrorReportingWorkerHost } from './error-reporting-processor';
 import { VocabularyGenerationQuotaExceededError } from '../../../modules/vocabulary-ingestion/domain/errors/vocabulary-generation-quota-exceeded.error';
 import {
   BackfillQuizMaterialCommand,
@@ -34,7 +34,7 @@ import { BackfillDefinitionsRequestDto } from '../../../modules/vocabulary-inges
  * the handler dead and every improvement in the copy nothing called.
  */
 @Processor(VOCABULARY_QUEUE)
-export class GenerateVocabularyBatchProcessor extends SentryReportingWorkerHost {
+export class GenerateVocabularyBatchProcessor extends ErrorReportingWorkerHost {
   private readonly logger = new Logger(GenerateVocabularyBatchProcessor.name);
 
   constructor(private readonly commandBus: CommandBus) {

@@ -2,14 +2,14 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
 import { HttpExceptionFilter } from './shared/presentation/http/http-exception.filter';
-import { initializeSentry } from './shared/infrastructure/observability/sentry';
-import { SentryLogger } from './shared/infrastructure/observability/sentry-logger';
+import { initializeErrorTracking } from './shared/infrastructure/observability/error-tracking';
+import { ErrorTrackingLogger } from './shared/infrastructure/observability/error-tracking-logger';
 
 async function bootstrap() {
-  initializeSentry('wordhabit-api');
+  initializeErrorTracking('wordhabit-api');
 
   const app = await NestFactory.create(AppModule, {
-    logger: new SentryLogger(),
+    logger: new ErrorTrackingLogger(),
   });
 
   app.setGlobalPrefix('api', {

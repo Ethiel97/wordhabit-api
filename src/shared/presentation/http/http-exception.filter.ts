@@ -15,7 +15,7 @@ import {
   HttpException,
   HttpStatus,
 } from '@nestjs/common';
-import * as Sentry from '@sentry/nestjs';
+import { captureException } from '../../infrastructure/observability/error-tracking';
 import { ApiErrorResponse } from './api-error-response';
 import { AppError } from '../../application/errors/app-error';
 import type { Request, Response } from 'express';
@@ -79,7 +79,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       );
 
       if (status >= 500) {
-        Sentry.captureException(exception);
+        this.report(exception, request, status);
       }
 
       return;
@@ -87,7 +87,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
 
     // Nothing recognised it, so nothing is known about it — the one
     // case that is always worth reporting.
-    Sentry.captureException(exception);
+    this.report(exception, request, HttpStatus.INTERNAL_SERVER_ERROR);
 
     response.status(HttpStatus.INTERNAL_SERVER_ERROR).json(
       ApiErrorResponse.of({
@@ -99,6 +99,20 @@ export class HttpExceptionFilter implements ExceptionFilter {
         },
       }),
     );
+  }
+
+  private report(exception: unknown, request: Request, status: number): void {
+    const { user } = request as Request & { user?: { id?: string } };
+    const route = request.route as { path?: string } | undefined;
+
+    captureException(exception, {
+      distinctId: user?.id,
+      properties: {
+        method: request.method,
+        route: route?.path ?? request.path,
+        status,
+      },
+    });
   }
 
   private mapHttpStatusToCode(status: HttpStatus): ApiErrorCode {

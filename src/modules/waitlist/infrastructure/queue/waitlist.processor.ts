@@ -12,10 +12,10 @@ import {
   type Mailer,
 } from '../../../../shared/application/ports/mailer.port';
 import { EmailTemplates } from '../../../../shared/infrastructure/mailer/resend-mailer.service';
-import { SentryReportingWorkerHost } from '../../../../shared/infrastructure/queue/sentry-reporting-processor';
+import { ErrorReportingWorkerHost } from '../../../../shared/infrastructure/queue/error-reporting-processor';
 
 @Processor(WAITLIST_QUEUE)
-export class WaitlistProcessor extends SentryReportingWorkerHost {
+export class WaitlistProcessor extends ErrorReportingWorkerHost {
   private readonly logger = new Logger(WaitlistProcessor.name);
   constructor(
     @Inject(MAILER)

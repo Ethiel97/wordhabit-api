@@ -1,7 +1,7 @@
 import { Processor } from '@nestjs/bullmq';
 import { Inject, Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
-import { SentryReportingWorkerHost } from './sentry-reporting-processor';
+import { ErrorReportingWorkerHost } from './error-reporting-processor';
 import {
   NOTIFICATIONS_SENDER_QUEUE,
   SEND_DAILY_WORD_NOTIFICATION_JOB,
@@ -31,7 +31,7 @@ import { TodayWordService } from '../../../modules/learning/application/services
 const ANDROID_CHANNEL_ID = 'daily_word';
 
 @Processor(NOTIFICATIONS_SENDER_QUEUE)
-export class DailyWordSenderProcessor extends SentryReportingWorkerHost {
+export class DailyWordSenderProcessor extends ErrorReportingWorkerHost {
   private readonly logger = new Logger(DailyWordSenderProcessor.name);
 
   constructor(
