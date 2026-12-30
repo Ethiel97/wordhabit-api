@@ -273,6 +273,11 @@ This is a compact map of the current HTTP surface, not a full API reference.
 
 - `POST /api/vocabulary/ingestion/generate-batch`
 
+## Roles
+
+Accounts are `LEARNER` by default. Routes marked `@AdminOnly()` also need the `ADMIN` role, which no endpoint can grant: set
+`users.role` in the database. The role is read on every request, so a change applies immediately.
+
 ## Background Jobs
 
 Vocabulary ingestion is intentionally asynchronous:

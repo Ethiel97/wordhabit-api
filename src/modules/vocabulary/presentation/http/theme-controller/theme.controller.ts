@@ -17,6 +17,7 @@ import { UpdateThemeRequestDto } from '../../../application/dto/update-theme.req
 import { UpdateThemeCommand } from '../../../application/commands/update-theme.command';
 import { DeleteThemeCommand } from '../../../application/commands/delete-theme.command';
 import { THEMES } from '../../../../../shared/presentation/http/endpoints';
+import { AdminOnly } from '../../../../auth/presentation/admin-only.guard';
 import { Public } from '../../../../auth/presentation/public.decorator';
 
 @Controller(THEMES.BASE)
@@ -26,6 +27,7 @@ export class ThemeController {
     private readonly queryBus: QueryBus,
   ) {}
 
+  @AdminOnly()
   @Post(THEMES.CREATE)
   async createTheme(@Body() body: CreateThemeRequestDto) {
     const result = await this.commandBus.execute(
@@ -47,6 +49,7 @@ export class ThemeController {
     return ApiSuccessResponse.of(result);
   }
 
+  @AdminOnly()
   @Patch(THEMES.UPDATE)
   async updateTheme(
     @Param('id') id: string,
@@ -58,6 +61,7 @@ export class ThemeController {
     return ApiSuccessResponse.of(result);
   }
 
+  @AdminOnly()
   @Delete(THEMES.DELETE)
   async deleteTheme(@Param('id') id: string) {
     await this.commandBus.execute(new DeleteThemeCommand(id));

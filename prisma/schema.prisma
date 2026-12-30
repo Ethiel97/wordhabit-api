@@ -247,6 +247,8 @@ model User {
   emailVerifiedAt DateTime?
   deletionReason  AccountDeletionReason?
   passwordVersion Int                    @default(1)
+  /// Granted by hand, in the database. No endpoint writes it.
+  role            UserRole               @default(LEARNER)
 
   userLearningProfiles    UserLearningProfile[]
   dailyWordAssignments    DailyWordAssignment[]
@@ -732,6 +734,11 @@ model QuizResult {
   @@index([userId, localDate])
   @@index([userId, mode])
   @@map("quiz_results")
+}
+
+enum UserRole {
+  LEARNER
+  ADMIN
 }
 
 enum SubscriptionTier {

@@ -4,6 +4,7 @@ import { DeleteAccountCommand } from '../commands/delete-account.command';
 import { AccountDeletionReason } from '../../domain/entities/account-deletion-reason';
 import type { AuthUserRepository } from '../../domain/repositories/auth-user.repository';
 import { User } from '../../domain/entities/user';
+import { UserRole } from '../../domain/entities/user-role';
 import { ACCOUNT_PURGE_GRACE_DAYS } from '../../domain/account-deletion.policy';
 
 const liveUser = (overrides: Partial<User> = {}): User => ({
@@ -12,6 +13,7 @@ const liveUser = (overrides: Partial<User> = {}): User => ({
   name: 'Anwuri Alabi',
   password: 'hashed',
   passwordVersion: 1,
+  role: UserRole.LEARNER,
   emailVerifiedAt: new Date('2026-05-12T00:00:00Z'),
   createdAt: new Date('2026-05-12T00:00:00Z'),
   updatedAt: new Date('2026-05-12T00:00:00Z'),

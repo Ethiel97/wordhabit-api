@@ -10,6 +10,7 @@ import { ListVocabularyWordsRequestDto } from '../../../application/dto/list-voc
 import { VOCABULARY } from '../../../../../shared/presentation/http/endpoints';
 import { SearchVocabularyWordsRequestDto } from '../../../application/dto/search-vocabulary-words.request.dto';
 import { GetSharedWordQuery } from '../../../application/queries/get-shared-word.query';
+import { AdminOnly } from '../../../../auth/presentation/admin-only.guard';
 import { Public } from '../../../../auth/presentation/public.decorator';
 import { minutes, Throttle } from '@nestjs/throttler';
 
@@ -20,6 +21,7 @@ export class VocabularyController {
     private readonly queryBus: QueryBus,
   ) {}
 
+  @AdminOnly()
   @Post()
   async createWord(@Body() body: CreateVocabularyWordRequestDto) {
     const result = await this.commandBus.execute(

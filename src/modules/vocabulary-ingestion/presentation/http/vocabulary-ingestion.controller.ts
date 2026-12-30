@@ -12,12 +12,14 @@ import {
   VOCABULARY_QUEUE,
 } from '../../infrastructure/queue/vocabulary-queue.constants';
 import { VOCABULARY_INGESTION } from '../../../../shared/presentation/http/endpoints';
+import { AdminOnly } from '../../../auth/presentation/admin-only.guard';
 
 type JobBatchResponse = {
   success: boolean;
   jobId: string | number | undefined;
 };
 
+@AdminOnly()
 @Controller(VOCABULARY_INGESTION.BASE)
 export class VocabularyIngestionController {
   constructor(

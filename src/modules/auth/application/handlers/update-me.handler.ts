@@ -36,6 +36,7 @@ export class UpdateMeHandler implements ICommandHandler<
       email: updated.email,
       name: updated.name,
       emailVerified: !!updated.emailVerifiedAt,
+      role: updated.role,
     };
   }
 }
