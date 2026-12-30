@@ -15,6 +15,7 @@ import {
 import { GetWaitlistEntryQueryDto } from '../../../application/dto/get-waitlist-entry.query.dto';
 import { minutes, Throttle } from '@nestjs/throttler';
 import { WAITLIST } from '../../../../../shared/presentation/http/endpoints';
+import { AdminOnly } from '../../../../auth/presentation/admin-only.guard';
 import { Public } from '../../../../auth/presentation/public.decorator';
 
 @Controller(WAITLIST.BASE)
@@ -65,6 +66,7 @@ export class WaitlistController {
       blockDuration: minutes(60 * 5),
     },
   })
+  @AdminOnly()
   @Get(WAITLIST.LIST)
   async getWaitlistEntries() {
     const result: GetWaitlistEntriesResult = await this.queryBus.execute(
@@ -81,6 +83,7 @@ export class WaitlistController {
       blockDuration: minutes(60 * 5),
     },
   })
+  @AdminOnly()
   @Get(WAITLIST.GET_BY_EMAIL)
   async getWaitlistEntry(@Query() { email }: GetWaitlistEntryQueryDto) {
     const result = await this.queryBus.execute(

@@ -42,6 +42,9 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       email: user.email,
       name: user.name,
       emailVerified: user.emailVerifiedAt !== null,
+      // Read from the row, never from a token claim, so revoking a role
+      // takes effect on the next request.
+      role: user.role,
     };
   }
 }

@@ -4,6 +4,7 @@ import { ACCOUNT_PURGE_JOBS } from './account-purge-queue.constants';
 import { ACCOUNT_PURGE_GRACE_DAYS } from '../../domain/account-deletion.policy';
 import type { AuthUserRepository } from '../../domain/repositories/auth-user.repository';
 import { User } from '../../domain/entities/user';
+import { UserRole } from '../../domain/entities/user-role';
 
 const deletedUser = (id: string): User => ({
   id,
@@ -11,6 +12,7 @@ const deletedUser = (id: string): User => ({
   name: id,
   password: 'hashed',
   passwordVersion: 1,
+  role: UserRole.LEARNER,
   emailVerifiedAt: null,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),

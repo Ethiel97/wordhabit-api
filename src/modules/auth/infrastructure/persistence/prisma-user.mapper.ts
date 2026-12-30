@@ -1,4 +1,5 @@
 import { User } from '../../domain/entities/user';
+import { UserRole } from '../../domain/entities/user-role';
 
 import type { UserModel as PrismaUser } from 'generated/prisma/models';
 
@@ -12,6 +13,7 @@ export class PrismaUserMapper {
       deletedAt: prismaUser.deletedAt,
       emailVerifiedAt: prismaUser.emailVerifiedAt,
       passwordVersion: prismaUser.passwordVersion,
+      role: prismaUser.role as UserRole,
       createdAt: prismaUser.createdAt,
       updatedAt: prismaUser.updatedAt,
     };

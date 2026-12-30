@@ -5,6 +5,7 @@ import type { AuthUserRepository } from '../../domain/repositories/auth-user.rep
 import type { PasswordService } from '../../domain/services/password-service';
 import type { SessionIssuer } from '../services/session-issuer.service';
 import { User } from '../../domain/entities/user';
+import { UserRole } from '../../domain/entities/user-role';
 
 const user = (overrides: Partial<User> = {}): User => ({
   id: 'u1',
@@ -12,6 +13,7 @@ const user = (overrides: Partial<User> = {}): User => ({
   name: 'Anwuri Alabi',
   password: 'hashed',
   passwordVersion: 1,
+  role: UserRole.LEARNER,
   emailVerifiedAt: new Date('2026-05-12T00:00:00Z'),
   createdAt: new Date('2026-05-12T00:00:00Z'),
   updatedAt: new Date('2026-05-12T00:00:00Z'),

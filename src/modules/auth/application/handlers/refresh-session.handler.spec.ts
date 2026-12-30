@@ -7,6 +7,7 @@ import type { RefreshTokenService } from '../../domain/services/refresh-token-se
 import type { SessionIssuer } from '../services/session-issuer.service';
 import { RefreshToken } from '../../domain/entities/refresh-token';
 import { User } from '../../domain/entities/user';
+import { UserRole } from '../../domain/entities/user-role';
 
 const user: User = {
   id: 'u1',
@@ -14,6 +15,7 @@ const user: User = {
   name: 'Anwuri Alabi',
   password: 'hashed',
   passwordVersion: 1,
+  role: UserRole.LEARNER,
   emailVerifiedAt: new Date('2026-05-12T00:00:00Z'),
   createdAt: new Date('2026-05-12T00:00:00Z'),
   updatedAt: new Date('2026-05-12T00:00:00Z'),
