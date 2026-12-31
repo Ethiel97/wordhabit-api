@@ -7,6 +7,7 @@ export const LEARNING = {
   WORD_REVIEW: 'words/:wordId/review',
   WORD_SCHEDULE: 'words/:wordId/schedule',
   WORD_QUIZ: 'words/:wordId/quiz',
+  WORD_CHALLENGE: 'words/:wordId/challenge',
   QUIZ_RESULTS: 'quiz-results',
   DASHBOARD: 'dashboard',
   ACTIVITY: 'activity',
