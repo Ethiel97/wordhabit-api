@@ -68,7 +68,10 @@ import { RemoveUserFavoriteWordCommand } from '../../application/commands/remove
 import { CurrentUser } from '../../../auth/presentation/current-user.decoraor';
 import type { AuthenticatedUser } from '../../../auth/domain/entities/authenticated-user';
 import { Public } from '../../../auth/presentation/public.decorator';
+import { minutes, Throttle } from '@nestjs/throttler';
 import { GetRandomWordDto } from '../../application/dtos/get-random-word.dto';
+import { GetWordChallengeRequestDto } from '../../application/dtos/get-word-challenge-request.dto';
+import { GetWordChallengeQuery } from '../../application/queries/get-word-challenge.query';
 import { LocalDateQueryDto } from '../../application/dtos/local-date.query.dto';
 import { RepairStreakRequestDto } from '../../application/dtos/repair-streak.request.dto';
 import {
@@ -203,6 +206,22 @@ export class LearningController {
     );
 
     return ApiSuccessResponse.of(result);
+  }
+
+  // Same budget as the shared word, for the same reason: the landing
+  // proxies every visitor through one IP, so a block would take the page
+  // down for everyone.
+  @Throttle({ default: { limit: 10, ttl: minutes(1) } })
+  @Public()
+  @Get(LEARNING.WORD_CHALLENGE)
+  async getWordChallenge(
+    @Param('wordId') wordId: string,
+    @Query() query: GetWordChallengeRequestDto,
+  ) {
+    const challenge = await this.queryBus.execute(
+      new GetWordChallengeQuery(wordId, query.language ?? null),
+    );
+    return ApiSuccessResponse.of(challenge);
   }
 
   @Get(LEARNING.WORD_QUIZ)

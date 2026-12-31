@@ -28,6 +28,7 @@ import { GetLearnerXpHandler } from './application/handlers/get-learner-xp.handl
 import { GetUserBadgesHandler } from './application/handlers/get-user-badges.handler';
 import { GetProfilesDailyStatesHandler } from './application/handlers/get-profiles-daily-states.handler';
 import { GetWordQuizHandler } from './application/handlers/get-word-quiz.handler';
+import { GetWordChallengeHandler } from './application/handlers/get-word-challenge.handler';
 import { SubmitQuizResultHandler } from './application/handlers/submit-quiz-result.handler';
 import { BadgeAwarderService } from './application/services/badge-awarder.service';
 import { GetUserActivityDetailHandler } from './application/handlers/get-user-activity-detail.handler';
@@ -56,6 +57,7 @@ const queryHandlers = [
   GetLearnerXpHandler,
   GetUserBadgesHandler,
   GetWordQuizHandler,
+  GetWordChallengeHandler,
   SubmitQuizResultHandler,
   GetUserActivityDetailHandler,
   GetProfilesDailyStatesHandler,
